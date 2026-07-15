@@ -513,9 +513,29 @@ pub fn userAgent(self: *const Config) ?[]const u8 {
     };
 }
 
-pub fn httpCacheDir(self: *const Config) ?[]const u8 {
+/// This returns the constructed path of the Sqlite DB for the HTTP Cache.
+pub fn httpCacheSqlitePath(self: *const Config, allocator: std.mem.Allocator) !?[:0]const u8 {
     return switch (self.mode) {
-        inline .serve, .fetch, .mcp, .agent => |opts| opts.http_cache_dir,
+        inline .serve, .fetch, .mcp, .agent => |opts| {
+            const cache_dir = opts.http_cache_dir orelse return null;
+
+            // Ensure path exists for SQLite Cache Directory
+            std.fs.cwd().makePath(cache_dir) catch |e| {
+                log.err(
+                    .cache,
+                    "failed to make path",
+                    .{ .kind = "httpCacheSqlitePath", .path = cache_dir, .err = e },
+                );
+                return e;
+            };
+
+            return try std.fmt.allocPrintSentinel(
+                allocator,
+                "{s}/cache.db",
+                .{std.mem.trimEnd(u8, cache_dir, &.{'/'})},
+                0,
+            );
+        },
         else => null,
     };
 }
